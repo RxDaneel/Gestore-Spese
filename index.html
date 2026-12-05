@@ -708,7 +708,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "spese.data";
-const BUILD = "20261125110129";
+const BUILD = "20261205155640";
 /* icone delle categorie (24×24, tratto) */
 const ICONS = {
   casa: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
@@ -2636,9 +2636,9 @@ document.addEventListener("click", e => {
   if (d.tab) return go(d.tab);
   if (d.tabgo) return go(d.tabgo);
   if (d.filter){ S.filter = d.filter; S.sf = null; return renderTx(); }
-  if (d.pper){ S.pper = d.pper; return renderReport(); }
-  if (d.rchart){ S.rchart = d.rchart; return renderReport(); }
-  if (d.ptop){ S.ptop = d.ptop; return renderReport(); }
+  if (d.pper){ S.pper = d.pper; return render(); }
+  if (d.rchart){ S.rchart = d.rchart; return render(); }
+  if (d.ptop){ S.ptop = d.ptop; return render(); }
   if (d.rview){ S.rview = d.rview; $("#main").scrollTop = 0; return render(); }
   if (d.goday){ S.day = d.goday; S.view = "cal"; D.opt.txView = "cal"; save(); return go("vTx"); }
   if (d.view){ S.view = d.view; D.opt.txView = d.view; save(); return renderTx(); }
