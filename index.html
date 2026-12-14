@@ -732,7 +732,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "spese.data";
-const BUILD = "20261214192327";
+const BUILD = "20261214192938";
 /* icone delle categorie (24×24, tratto) */
 const ICONS = {
   casa: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
@@ -1499,6 +1499,7 @@ function drawTx(){
     ${e.type === "out" ? `<div class="field"><label>Scontrino <small class="opt">facoltativo</small></label>${itemsBlock(e)}</div>
     ${e.items?.length || e.sc ? `<div class="field"><label for="txSc">Sconti sullo scontrino</label><input type="text" id="txSc" inputmode="decimal" placeholder="0,00" value="${e.sc ? fmtInput(e.sc) : ""}" autocomplete="off">
       <p class="help" style="margin:6px 2px 0">Il totale degli sconti scritto in fondo allo scontrino («Totale sconti», «Hai risparmiato»). Serve per il report del risparmio.</p></div>` : ""}` : ""}
+    <div class="field"><button class="btn wide" data-act="saveTx">Salva</button></div>
     ${e.id ? `<div class="field"><button class="btn danger wide" data-act="delTx">Elimina movimento</button></div>` : ""}
     <div class="kp" id="kp"${S.kp ? "" : " hidden"}>${["1", "2", "3", "del", "4", "5", "6", ",", "7", "8", "9", "ok", "0"].map(k =>
       k === "del" ? `<button data-k="del" aria-label="Cancella"><svg viewBox="0 0 24 24"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="m12 9 5 6M17 9l-5 6"/></svg></button>`
@@ -2903,6 +2904,11 @@ function fitApp(){
   root.style.setProperty("--bot", cut ? "6px" : "env(safe-area-inset-bottom,0px)");
 }
 fitApp();
+/* iPhone: dopo il calendario della data o la tastiera la pagina resta spostata in su e la barra con «Salva» sparisce sotto la barra di stato. La rimetto a posto. */
+function unshift(){ if (!document.activeElement?.matches?.("input,textarea,select") && (scrollY || document.documentElement.scrollTop || document.body.scrollTop)){ scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } }
+document.addEventListener("focusout", () => setTimeout(unshift, 60));
+document.addEventListener("change", e => { if (e.target.type === "date") setTimeout(unshift, 60); });
+window.visualViewport?.addEventListener("resize", () => setTimeout(unshift, 120));
 addEventListener("resize", fitApp);
 addEventListener("orientationchange", () => setTimeout(fitApp, 300));
 window.visualViewport?.addEventListener("resize", fitApp);
