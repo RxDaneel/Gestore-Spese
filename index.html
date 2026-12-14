@@ -334,6 +334,11 @@ nav .plus svg,:root[data-look] nav .plus svg{width:38px;height:38px;padding:15px
 .tprev{width:100%;height:74px;border-radius:12px;padding:9px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.3)}
 .tprev b{flex:1 0 100%;padding:8px 9px;font-size:15px;font-weight:700;letter-spacing:-.02em;text-align:left}
 .tprev i{height:10px;width:30%;border-radius:6px;display:block}
+.splitbox{border-left:3px solid var(--line);padding-left:12px!important}
+.splitbox label{display:block}
+.splitrow{display:flex;gap:8px;align-items:stretch}
+.splitrow input{flex:1;min-width:0}
+.splitrow .chip{flex:none}
 .lookpick b{display:block;font-size:18px;font-weight:700;letter-spacing:-.01em}
 .lookpick .ok{font-style:normal;font-weight:800;color:var(--accent);font-size:18px}
 .themes button{border:1.5px solid var(--line);border-radius:14px;padding:8px 8px 8px;background:var(--surface);color:var(--fg);font:500 12.5px var(--font);display:flex;flex-direction:column;align-items:center;gap:7px}
@@ -708,7 +713,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "spese.data";
-const BUILD = "20261205155640";
+const BUILD = "20261214091031";
 /* icone delle categorie (24×24, tratto) */
 const ICONS = {
   casa: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
@@ -994,7 +999,7 @@ function catRows(st, opts = {}){
 function txRow(t){
   const c = cat(t.cat), s = sub(t);
   const title = t.note || (s ? s.name : c.name);
-  const line = [t.note ? catLabel(t) : s ? c.name : "", dShort(t.date), t.items?.length ? "🧾 " + t.items.length : ""].filter(Boolean).join(" · ");
+  const line = [t.note ? catLabel(t) : s ? c.name : "", dShort(t.date), t.grp ? "divisa" : "", t.items?.length ? "🧾 " + t.items.length : ""].filter(Boolean).join(" · ");
   return `<div class="swipe"><button class="sdel" data-del="${t.id}" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Elimina</button><button class="tx" data-tx="${t.id}">${cbadge(c, "lg")}
     <div class="mid"><div class="t">${esc(title)}</div><div class="s">${esc(line)}</div></div>
     <span class="a num${t.type === "in" ? " in" : ""}">${t.type === "in" ? "+" : "−"}${eur(t.amt)}</span></button></div>`;
@@ -1420,12 +1425,31 @@ function renderCats(){
 }
 
 /* ---------- foglio movimento ---------- */
+/* un movimento su due categorie = due movimenti collegati dallo stesso "grp", ognuno con la sua parte.
+   Così totali, report e grafici restano giusti senza contare due volte la stessa spesa. */
+const partnerOf = t => t?.grp ? D.tx.find(x => x.grp === t.grp && x.id !== t.id) : null;
+function splitBlock(e, cats){
+  if (!e.split) return `<div class="field"><button class="btn ghost wide" data-act="splitOn">＋ Dividi su un'altra categoria</button></div>`;
+  const sp = e.split, c2 = cat(sp.cat), subs2 = c2.subs || [], tot = parseAmt(e.raw || ""), p2 = parseAmt(sp.raw || ""), p1 = tot - p2;
+  const ok = tot > 0 && p2 > 0 && p1 > 0;
+  return `<div class="field splitbox"><label>Seconda categoria</label>
+    <div class="catgrid">${cats.filter(c => c.id !== e.cat).map(c => `<button class="chip" data-pick2="${esc(c.id)}" aria-pressed="${c.id === sp.cat}">${cmark(c)}${esc(c.name)}</button>`).join("")}</div>
+    ${sp.cat && subs2.length ? `<div class="catgrid subs" style="margin-top:8px"><button class="chip" data-psub2="" aria-pressed="${!sp.sub}">Nessuna</button>${subs2.map(x => `<button class="chip" data-psub2="${esc(x.id)}" aria-pressed="${x.id === sp.sub}">${esc(x.name)}</button>`).join("")}</div>` : ""}
+    <label for="splitAmt" style="margin-top:14px">Quanto va a ${esc(sp.cat ? c2.name : "questa categoria")}</label>
+    <div class="splitrow"><input type="text" id="splitAmt" inputmode="decimal" placeholder="0,00" value="${esc(sp.raw || "")}" autocomplete="off"><button class="chip" data-act="splitHalf">Metà</button></div>
+    <p class="help" id="splitInfo" style="margin:8px 2px 0">${ok ? `${esc(cat(e.cat).name)} <b>${eur(p1)}</b> · ${esc(c2.name || "")} <b>${eur(p2)}</b> — totale ${eur(tot)}` : "Scrivi una parte più piccola del totale."}</p>
+    <button class="btn ghost wide" data-act="splitOff" style="margin-top:10px">Togli la seconda categoria</button></div>`;
+}
 function openTx(id, day){
-  const t = id ? D.tx.find(x => x.id === id) : null;
+  let t = id ? D.tx.find(x => x.id === id) : null;
+  const partner = partnerOf(t);
   const last = D.tx.length ? [...D.tx].sort((a, b) => b.ts - a.ts)[0] : null;
   const lastOut = last && last.type === "out";
   S.kp = !t; S.rc = null;
-  S.edit = t ? { ...t, sub: t.sub || null, raw: fmtInput(t.amt), items: t.items ? t.items.map(x => ({ ...x })) : undefined } : { id: null, type: "out", amt: 0, raw: "", cat: lastOut ? last.cat : D.cats.find(c => c.type === "out")?.id, sub: lastOut ? last.sub || null : null, date: day || (S.month === thisMonth() ? today() : S.month + "-01"), note: "" };
+  if (partner && !t.items && partner.items){ t = partner; }   // apro sempre la parte "principale" (quella con lo scontrino, se c'è)
+  const pt = partnerOf(t);
+  S.edit = t ? { ...t, sub: t.sub || null, raw: fmtInput(t.amt + (pt ? pt.amt : 0)), items: t.items ? t.items.map(x => ({ ...x })) : undefined,
+      split: pt ? { cat: pt.cat, sub: pt.sub || null, raw: fmtInput(pt.amt), id: pt.id } : null } : { id: null, type: "out", amt: 0, raw: "", cat: lastOut ? last.cat : D.cats.find(c => c.type === "out")?.id, sub: lastOut ? last.sub || null : null, date: day || (S.month === thisMonth() ? today() : S.month + "-01"), note: "" };
   drawTx();
   open("#sTx");
 }
@@ -1438,12 +1462,13 @@ function drawTx(){
     <h3>${e.id ? "Modifica movimento" : e.type === "out" ? "Nuova spesa" : "Nuova entrata"}</h3><button class="btn" data-act="saveTx">Salva</button></div>
     <div class="seg"><button data-type="out" aria-pressed="${e.type === "out"}">Spesa</button><button data-type="in" aria-pressed="${e.type === "in"}">Entrata</button></div>
     <button class="amount" data-act="kp" aria-label="Importo"><span id="amt"></span><i class="caret"${S.kp ? "" : " hidden"}></i><span class="cur">€</span></button>
+    <div class="field"><label for="txDate">Data</label><input type="date" id="txDate" value="${e.date}"></div>
     <div class="field"><label>Categoria</label><div class="catgrid">${cats.map(c => `<button class="chip" data-pick="${c.id}" aria-pressed="${c.id === e.cat}">${cmark(c)}${esc(c.name)}</button>`).join("")}
       <button class="chip" data-act="newCat" data-type="${e.type}">+ Nuova</button></div></div>
     ${e.cat ? `<div class="field"><label>Sottocategoria di ${esc(mc.name)}</label><div class="catgrid subs">
       <button class="chip" data-psub="" aria-pressed="${!e.sub}">Nessuna</button>${subs.map(x => `<button class="chip" data-psub="${x.id}" aria-pressed="${x.id === e.sub}">${esc(x.name)}</button>`).join("")}
       <button class="chip" data-act="newSubTx">+ Nuova</button></div></div>` : ""}
-    <div class="field"><label for="txDate">Data</label><input type="date" id="txDate" value="${e.date}"></div>
+    ${splitBlock(e, cats)}
     <div class="field"><label for="txNote">Nota</label><input type="text" id="txNote" placeholder="${e.type === "out" ? "es. Esselunga, cena con amici" : "es. stipendio di ottobre"}" value="${esc(e.note)}" autocomplete="off"></div>
     ${e.type === "out" ? `<div class="field"><label>Scontrino <small class="opt">facoltativo</small></label>${itemsBlock(e)}</div>
     ${e.items?.length || e.sc ? `<div class="field"><label for="txSc">Sconti sullo scontrino</label><input type="text" id="txSc" inputmode="decimal" placeholder="0,00" value="${e.sc ? fmtInput(e.sc) : ""}" autocomplete="off">
@@ -1455,6 +1480,11 @@ function drawTx(){
   $("#sTx").classList.toggle("kpon", !!S.kp);
   sizeAmt();
 }
+document.addEventListener("input", e => {
+  if (e.target.id !== "splitAmt" || !S.edit?.split) return;
+  const ed = S.edit, tot = parseAmt(ed.raw || ""), p2 = parseAmt(e.target.value || ""), p1 = tot - p2, info = $("#splitInfo"); if (!info) return;
+  info.innerHTML = tot > 0 && p2 > 0 && p1 > 0 ? `${esc(cat(ed.cat).name)} <b>${eur(p1)}</b> · ${esc(ed.split.cat ? cat(ed.split.cat).name : "")} <b>${eur(p2)}</b> — totale ${eur(tot)}` : "Scrivi una parte più piccola del totale.";
+});
 /* tastierino: aggiorna l'importo scritto (al massimo 7 cifre intere e 2 decimali) */
 function kpPress(k){
   let r = S.edit.raw || "";
@@ -1486,15 +1516,30 @@ function readTx(){
   readItems();
   const e = S.edit; e.amt = parseAmt(e.raw || ""); e.date = $("#txDate").value || today(); e.note = $("#txNote").value.trim();
   const sci = $("#txSc"); if (sci){ const v = parseAmt(sci.value); e.sc = v > 0 ? v : 0; }
+  const spi = $("#splitAmt"); if (spi && e.split) e.split.raw = spi.value.trim();
 }
 function saveTx(){
   readTx(); const e = S.edit;
   if (!(e.amt > 0)){ toast("Scrivi un importo"); showKp(true); $("#sTx").scrollTop = 0; return; }
   if (!e.cat){ toast("Scegli una categoria"); return; }
+  let p2 = 0;
+  if (e.split){
+    p2 = parseAmt(e.split.raw || "");
+    if (!e.split.cat){ toast("Scegli la seconda categoria"); return; }
+    if (!(p2 > 0) || !(e.amt - p2 > 0)){ toast("La parte della seconda categoria deve essere più piccola del totale"); return; }
+  }
   if (e.items){ e.items = e.items.filter(x => x.n && isFinite(x.p) && x.p !== 0); if (!e.items.length || e.type !== "out") delete e.items; else { learnItems(e.items); rememberNames(e.items); } }
   S.rc = null; delete e.rcTotal; if (!(e.sc > 0) || e.type !== "out") delete e.sc;
-  if (e.id){ const i = D.tx.findIndex(t => t.id === e.id); D.tx[i] = { ...D.tx[i], ...e }; }
-  else D.tx.push({ ...e, id: uid(), ts: Date.now() });
+  const sp = e.split, oldPartner = e.id ? partnerOf(D.tx.find(t => t.id === e.id)) : null;
+  const rec = { ...e }; delete rec.split; delete rec.raw;
+  if (sp){ rec.amt = e.amt - p2; rec.grp = rec.grp || uid(); } else delete rec.grp;
+  if (e.id){ const i = D.tx.findIndex(t => t.id === e.id); D.tx[i] = { ...D.tx[i], ...rec }; if (!sp) delete D.tx[i].grp; }
+  else { rec.id = uid(); rec.ts = Date.now(); D.tx.push(rec); }
+  if (sp){
+    const part = { type: rec.type, cat: sp.cat, sub: sp.sub || null, amt: p2, date: rec.date, note: rec.note, grp: rec.grp };
+    if (oldPartner){ const j = D.tx.findIndex(t => t.id === oldPartner.id); D.tx[j] = { ...D.tx[j], ...part }; }
+    else D.tx.push({ ...part, id: uid(), ts: Date.now() });
+  } else if (oldPartner){ D.tx.splice(D.tx.findIndex(t => t.id === oldPartner.id), 1); }
   save(); close();
   if (!e.id && e.date.slice(0, 7) !== S.month) S.month = e.date.slice(0, 7);
   toast(e.id ? "Movimento aggiornato" : `${e.type === "out" ? "Spesa" : "Entrata"} di ${eur(e.amt)} salvata`);
@@ -1502,11 +1547,12 @@ function saveTx(){
 }
 function delTx(){ const id = S.edit.id; close(); removeTx(id); }
 function removeTx(id){
-  const i = D.tx.findIndex(t => t.id === id); if (i < 0) return;
-  const [gone] = D.tx.splice(i, 1); save();
+  const t = D.tx.find(t => t.id === id); if (!t) return;
+  const gone = D.tx.filter(x => x.id === id || (t.grp && x.grp === t.grp));   // una spesa divisa si elimina con entrambe le parti
+  D.tx = D.tx.filter(x => !gone.includes(x)); save();
   const refresh = () => { render(); if ($("#sCat").classList.contains("open") && S.cat?.id){ readCat(); drawCat(); } };
   refresh();
-  toast(`Eliminato: ${gone.note || catLabel(gone)}`, "Annulla", () => { D.tx.push(gone); save(); refresh(); });
+  toast(`Eliminato: ${t.note || catLabel(t)}`, "Annulla", () => { D.tx.push(...gone); save(); refresh(); });
 }
 /* gesto: trascina a sinistra per scoprire Elimina; trascinando oltre metà riga elimina subito */
 const OPEN_W = 96;
@@ -1709,8 +1755,17 @@ function openSettings(){
     <div class="panel" style="margin-top:10px"><button class="list-item" data-act="names"><span>Prodotti ricordati<small>${Object.keys(D.names || {}).length} righe di scontrino riconosciute in automatico</small></span>${ICON_CHEV}</button></div>
     <h2>Backup automatico su GitHub</h2>
     <div id="ghBox">${ghBox()}</div>
+    <h2>Backup su Telegram</h2>
+    <div class="panel pad">${TG.chat ? `<p style="margin:0 0 10px">Collegato a <b>@${esc(TG.bot || "bot")}</b>. Il file del backup ti arriva in chat: lo puoi aprire o salvare da lì.</p>
+      <div class="row-btns" style="margin:0"><button class="btn" data-act="tgBackup">Manda backup ora</button><button class="btn ghost" data-act="tgOff">Scollega</button></div>`
+    : `<ol class="help" style="margin:0 0 12px;padding-left:18px;line-height:1.5"><li>In Telegram apri <b>@BotFather</b>, scrivi <b>/newbot</b> e scegli nome e username: ti dà un <b>token</b>.</li><li>Apri il tuo nuovo bot e scrivigli un messaggio qualsiasi (es. "ciao").</li><li>Incolla qui il token e tocca <b>Collega</b>.</li></ol>
+      <div class="field" style="margin:0 0 8px"><input type="text" id="tgTok" placeholder="Token del bot (123456:ABC…)" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(TG.token || "")}"></div>
+      <div class="field" style="margin:0 0 10px"><input type="text" id="tgChat" inputmode="numeric" placeholder="Chat ID (facoltativo, lo trovo io)" autocomplete="off"></div>
+      <button class="btn wide" data-act="tgConnect">Collega</button>
+      <p class="help" style="margin:10px 0 0">Il token resta solo su questo telefono e non finisce nel backup. Usa un bot nuovo, dedicato a Spese.</p>`}</div>
     <h2>I tuoi dati</h2>
     <div class="panel">
+      ${TG.chat ? `<button class="list-item" data-act="tgBackup"><span>Manda backup su Telegram<small>${TG.last ? "ultimo invio " + new Date(TG.last).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "a @" + esc(TG.bot || "bot")}</small></span>${ICON_CHEV}</button>` : ""}
       <button class="list-item" data-act="backup"><span>Esporta backup<small>${n} movimenti${first ? " dal " + dShort(first) + " " + first.slice(0, 4) : ""} · file .json</small></span>${ICON_CHEV}</button>
       <button class="list-item" data-act="restore"><span>Ripristina da backup<small>sostituisce i dati attuali</small></span>${ICON_CHEV}</button>
       <button class="list-item" data-act="csvAll"><span>Esporta tutto in CSV<small>da aprire con Excel o Numbers</small></span>${ICON_CHEV}</button>
@@ -1722,6 +1777,45 @@ function openSettings(){
   </div>`;
   open("#sSet");
 }
+/* ---------- backup su Telegram: un bot tuo ti manda il file del backup in chat ---------- */
+const TG = (() => { try { return JSON.parse(localStorage.getItem("spese.tg")) || {}; } catch { return {}; } })();
+const tgSave = () => { try { localStorage.setItem("spese.tg", JSON.stringify(TG)); } catch {} };
+async function tgApi(method, body){
+  const r = await fetch(`https://api.telegram.org/bot${TG.token}/${method}`, body ? { method: "POST", body } : undefined);
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) throw new Error(j.description || "HTTP " + r.status);
+  return j.result;
+}
+async function tgConnect(){
+  const tok = $("#tgTok")?.value.trim(), chat = $("#tgChat")?.value.trim();
+  if (!/^\d+:[\w-]{30,}$/.test(tok || "")){ toast("Il token non sembra giusto: copialo intero da @BotFather"); return; }
+  TG.token = tok;
+  try {
+    const me = await tgApi("getMe"); TG.bot = me.username;
+    if (chat) TG.chat = chat;
+    else {
+      const up = await tgApi("getUpdates");
+      const m = [...up].reverse().map(u => u.message || u.edited_message || u.channel_post).find(Boolean);
+      if (!m){ TG.chat = null; tgSave(); toast(`Scrivi un messaggio qualsiasi a @${me.username}, poi tocca di nuovo Collega`); return openSettings(); }
+      TG.chat = String(m.chat.id);
+    }
+    tgSave();
+    const f = new FormData(); f.append("chat_id", TG.chat); f.append("text", "✅ Spese collegata: da qui ti arrivano i backup.");
+    await tgApi("sendMessage", f);
+    toast("Telegram collegato"); openSettings();
+  } catch (e){ toast("Telegram: " + e.message); }
+}
+async function tgBackup(){
+  if (!TG.token || !TG.chat){ toast("Prima collega Telegram in ⚙️"); return openSettings(); }
+  const f = new FormData(), n = D.tx.length;
+  f.append("chat_id", TG.chat);
+  f.append("document", new Blob([JSON.stringify(D)], { type: "application/json" }), `spese-backup-${today()}.json`);
+  f.append("caption", `💾 Backup Spese · ${n} movimenti · ${dLabel(today())}`);
+  toast("Invio su Telegram…");
+  try { await tgApi("sendDocument", f); TG.last = Date.now(); tgSave(); toast("Backup inviato su Telegram ✓"); }
+  catch (e){ toast("Invio non riuscito: " + e.message); }
+}
+
 /* esportazione: si apre un foglio con il file pronto. Il tocco su "Condividi" è un gesto diretto,
    quindi iOS apre sempre il foglio di condivisione (Salva su File, Mail, AirDrop…); se non può, c'è "Copia" */
 function giveFile(name, text, type){
@@ -2646,7 +2740,9 @@ document.addEventListener("click", e => {
   if (d.sfilter !== undefined){ S.sf = d.sfilter === "" ? null : d.sfilter; return renderTx(); }
   if (d.tx){ return openTx(d.tx); }
   if (d.cat && !el.closest("#sCat")) return el.closest("#vCats") ? openCat(d.cat) : openSum(d.cat);
-  if (d.pick){ readTx(); if (S.edit.cat !== d.pick){ S.edit.cat = d.pick; S.edit.sub = null; } drawTx(); return sizeAmt(); }
+  if (d.pick){ readTx(); if (S.edit.cat !== d.pick){ S.edit.cat = d.pick; S.edit.sub = null; if (S.edit.split?.cat === d.pick){ S.edit.split.cat = null; S.edit.split.sub = null; } } drawTx(); return sizeAmt(); }
+  if (d.pick2){ readTx(); S.edit.split.cat = d.pick2; S.edit.split.sub = null; drawTx(); return sizeAmt(); }
+  if (d.psub2 !== undefined){ readTx(); S.edit.split.sub = d.psub2 || null; drawTx(); return sizeAmt(); }
   if (d.psub !== undefined){ S.edit.sub = d.psub || null; document.querySelectorAll("[data-psub]").forEach(b => b.setAttribute("aria-pressed", b === el)); return; }
   if (d.subdel !== undefined) return delSub(+d.subdel);
   if (d.aimode){ AI.mode = d.aimode; aiSave(); const box = $("#aiBox"); if (box) box.innerHTML = aiBox(); return; }
@@ -2709,6 +2805,9 @@ document.addEventListener("click", e => {
     case "close": return close();
     case "saveTx": return saveTx();
     case "delTx": return delTx();
+    case "splitOn": { readTx(); const e = S.edit, t = parseAmt(e.raw || ""); e.split = { cat: null, sub: null, raw: t > 0 ? fmtInput(Math.round(t / 2)) : "" }; S.kp = false; drawTx(); return; }
+    case "splitOff": readTx(); S.edit.split = null; drawTx(); return;
+    case "splitHalf": { readTx(); const t = parseAmt(S.edit.raw || ""); if (!(t > 0)){ toast("Prima scrivi l'importo"); return; } S.edit.split.raw = fmtInput(Math.round(t / 2)); drawTx(); return; }
     case "newCat": if (S.edit) readTxSafe(); return openCat(null, d.type);
     case "saveCat": return saveCat();
     case "addSub": return addSub();
@@ -2723,6 +2822,9 @@ document.addEventListener("click", e => {
     case "csvYear": return giveFile(`spese-${S.month.slice(0, 4)}.csv`, csv(txIn(S.month.slice(0, 4))), "text/csv");
     case "csvMonth": return giveFile(`spese-${S.month}.csv`, csv(txIn(S.month)), "text/csv");
     case "csvAll": return giveFile(`spese-tutto.csv`, csv(D.tx), "text/csv");
+    case "tgConnect": return tgConnect();
+    case "tgBackup": return tgBackup();
+    case "tgOff": for (const k of Object.keys(TG)) delete TG[k]; try { localStorage.removeItem("spese.tg"); } catch {} toast("Telegram scollegato"); return openSettings();
     case "backup": return giveFile(`spese-backup-${today()}.json`, JSON.stringify(D), "application/json");
     case "restore": return $("#fileIn").click();
     case "demo": return demo();
