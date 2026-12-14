@@ -713,7 +713,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "spese.data";
-const BUILD = "20261214091031";
+const BUILD = "20261214091958";
 /* icone delle categorie (24×24, tratto) */
 const ICONS = {
   casa: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
@@ -784,7 +784,18 @@ const DEFAULT_CATS = DEF_OUT.map(mkCat("out")).concat(DEF_IN.map(mkCat("in")));
 function fresh(){ return { v: 2, cats: structuredClone(DEFAULT_CATS), tx: [], opt: {} }; }
 /* dalla prima versione (categorie senza sottocategorie): i movimenti passano nelle nuove macrocategorie */
 function migrate(d){
-  if (d.v >= 2){ d.cats.forEach(c => { if (!Array.isArray(c.subs)) c.subs = []; if (c.icon === undefined) c.icon = DEF_ICON[c.id] || null; }); return d; }
+  if (d.v >= 2){
+    d.cats.forEach(c => { if (!Array.isArray(c.subs)) c.subs = []; if (c.icon === undefined) c.icon = DEF_ICON[c.id] || null; });
+    // le spese "divise" della versione di stamattina tornano un movimento solo, con la seconda categoria
+    const groups = new Map(); for (const t of d.tx) if (t.grp){ if (!groups.has(t.grp)) groups.set(t.grp, []); groups.get(t.grp).push(t); }
+    for (const g of groups.values()){
+      const [a, b] = !g[1] || g[0].items || (!g[1].items && g[0].amt >= g[1].amt) ? g : [g[1], g[0]];
+      delete a.grp; if (!b) continue;
+      a.amt += b.amt; if (b.cat !== a.cat){ a.cat2 = b.cat; if (b.sub) a.sub2 = b.sub; }
+      d.tx.splice(d.tx.indexOf(b), 1);
+    }
+    return d;
+  }
   const old = { c0: ["Casa", "casa"], c1: ["Spesa", "cibo", "cibo.0"], c2: ["Ristoranti e bar", "cibo"], c3: ["Trasporti", "trasporti"],
     c4: ["Bollette", "bollette"], c5: ["Svago", "svago"], c6: ["Shopping", "shopping"], c7: ["Salute", "salute"], c8: ["Altro", "altro"],
     i0: ["Stipendio", "stip"], i1: ["Altre entrate", "entrate"] };
@@ -817,7 +828,7 @@ try { navigator.storage?.persist?.(); } catch {}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const cat = id => D.cats.find(c => c.id === id) || D.cats.find(c => c.fallback) || { name: "?", color: -1 };
 const sub = t => t.sub ? (cat(t.cat).subs || []).find(x => x.id === t.sub) || null : null;
-const catLabel = t => { const s = sub(t); return cat(t.cat).name + (s ? " › " + s.name : ""); };
+const catLabel = t => { const s = sub(t); return cat(t.cat).name + (s ? " › " + s.name : "") + (t.cat2 ? " + " + cat(t.cat2).name : ""); };
 const cvar = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : c >= 0 && c < 8 ? `var(--c${c + 1})` : "var(--cx)";
 /* colori in più tra cui scegliere, oltre a quelli del tema */
 const MORE_COLORS = ["#16a085", "#27ae60", "#2980b9", "#8e44ad", "#2c3e50", "#f39c12", "#d35400", "#c0392b", "#ecf0f1", "#bdc3c7", "#95a5a6", "#7f8c8d"];   // il resto della palette Flat UI
@@ -854,7 +865,7 @@ const txIn = (m, type) => D.tx.filter(t => t.date.startsWith(m) && (!type || t.t
 const sum = a => a.reduce((s, t) => s + t.amt, 0);
 function byCat(list){
   const map = new Map();
-  for (const t of list){ const c = cat(t.cat); const o = map.get(c.id) || { cat: c, amt: 0, n: 0, tx: [] }; o.amt += t.amt; o.n++; o.tx.push(t); map.set(c.id, o); }
+  for (const t of list) for (const id of t.cat2 && t.cat2 !== t.cat ? [t.cat, t.cat2] : [t.cat]){ const c = cat(id); const o = map.get(c.id) || { cat: c, amt: 0, n: 0, tx: [] }; o.amt += t.amt; o.n++; o.tx.push(t); map.set(c.id, o); }
   return [...map.values()].map(o => (o.subs = bySub(o.tx), o)).sort((a, b) => b.amt - a.amt);
 }
 /* movimenti di una macrocategoria, raggruppati per sottocategoria */
@@ -999,7 +1010,7 @@ function catRows(st, opts = {}){
 function txRow(t){
   const c = cat(t.cat), s = sub(t);
   const title = t.note || (s ? s.name : c.name);
-  const line = [t.note ? catLabel(t) : s ? c.name : "", dShort(t.date), t.grp ? "divisa" : "", t.items?.length ? "🧾 " + t.items.length : ""].filter(Boolean).join(" · ");
+  const line = [t.note ? catLabel(t) : s ? c.name : "", dShort(t.date), t.cat2 && !t.note ? "+ " + cat(t.cat2).name : "", t.items?.length ? "🧾 " + t.items.length : ""].filter(Boolean).join(" · ");
   return `<div class="swipe"><button class="sdel" data-del="${t.id}" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Elimina</button><button class="tx" data-tx="${t.id}">${cbadge(c, "lg")}
     <div class="mid"><div class="t">${esc(title)}</div><div class="s">${esc(line)}</div></div>
     <span class="a num${t.type === "in" ? " in" : ""}">${t.type === "in" ? "+" : "−"}${eur(t.amt)}</span></button></div>`;
@@ -1105,8 +1116,8 @@ function renderTx(){
   const list = all.filter(t => {
     if (S.filter === "out" && t.type !== "out") return false;
     if (S.filter === "in" && t.type !== "in") return false;
-    if (macro && t.cat !== macro) return false;
-    if (macro && S.sf !== null && (sub(t)?.id || "-") !== S.sf) return false;
+    if (macro && !inCat(t, macro)) return false;
+    if (macro && S.sf !== null && ((t.cat === macro ? t.sub : t.sub2) || "-") !== S.sf) return false;
     if (q && !(`${t.note} ${catLabel(t)} ${fmtInput(t.amt)}`.toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
@@ -1116,7 +1127,7 @@ function renderTx(){
   let html = top.banner + top.hero + `<div class="seg viewseg"><button data-view="list" aria-pressed="${S.view === "list"}">Lista</button><button data-view="cal" aria-pressed="${S.view === "cal"}">Calendario</button></div>
 `;
   if (macro){
-    const subs = bySub(all.filter(t => t.cat === macro));
+    const subs = bySub(asCat(all, macro));
     const schip = (k, label) => `<button class="chip" data-sfilter="${k ?? ""}" aria-pressed="${S.sf === k}">${esc(label)}</button>`;
     if (subs.some(x => x.sub)) html += `<div class="chips sub">${schip(null, "Tutte")}${subs.map(x => schip(x.key, x.name)).join("")}</div>`;
   }
@@ -1374,7 +1385,7 @@ function renderYear(){
 
   // andamento di ogni categoria mese per mese
   const perCat = new Map(st.cats.map(c => [c.cat.id, Array(12).fill(0)]));
-  st.out.forEach(t => { const a = perCat.get(cat(t.cat).id); if (a) a[+t.date.slice(5, 7) - 1] += t.amt; });
+  st.out.forEach(t => { for (const id of t.cat2 ? [t.cat, t.cat2] : [t.cat]){ const a = perCat.get(cat(id).id); if (a) a[+t.date.slice(5, 7) - 1] += t.amt; } });
   const prevMap = new Map(pst.cats.map(c => [c.cat.id, c.amt]));
   const mvals = ms.map((x, i) => ({ v: x.out, lab: mShort(x.m), tip: mLabel(x.m), color: i > lastIdx ? "var(--line)" : "var(--accent)" }));
 
@@ -1425,31 +1436,26 @@ function renderCats(){
 }
 
 /* ---------- foglio movimento ---------- */
-/* un movimento su due categorie = due movimenti collegati dallo stesso "grp", ognuno con la sua parte.
-   Così totali, report e grafici restano giusti senza contare due volte la stessa spesa. */
-const partnerOf = t => t?.grp ? D.tx.find(x => x.grp === t.grp && x.id !== t.id) : null;
-function splitBlock(e, cats){
-  if (!e.split) return `<div class="field"><button class="btn ghost wide" data-act="splitOn">＋ Dividi su un'altra categoria</button></div>`;
-  const sp = e.split, c2 = cat(sp.cat), subs2 = c2.subs || [], tot = parseAmt(e.raw || ""), p2 = parseAmt(sp.raw || ""), p1 = tot - p2;
-  const ok = tot > 0 && p2 > 0 && p1 > 0;
+/* seconda categoria: lo stesso movimento compare sia nella categoria A sia nella B,
+   ma nei totali del mese conta una volta sola */
+const inCat = (t, id) => t.cat === id || t.cat2 === id;
+/* i movimenti di una categoria, ciascuno "visto" da quella categoria (con la sua sottocategoria) */
+const asCat = (list, id) => list.filter(t => inCat(t, id)).map(t => t.cat === id ? t : { ...t, cat: t.cat2, sub: t.sub2 || null });
+function cat2Block(e, cats){
+  if (!e.cat2 && !e.show2) return `<div class="field"><button class="btn ghost wide" data-act="cat2On">＋ Aggiungi una seconda categoria</button></div>`;
+  const c2 = e.cat2 ? cat(e.cat2) : null, subs2 = c2?.subs || [];
   return `<div class="field splitbox"><label>Seconda categoria</label>
-    <div class="catgrid">${cats.filter(c => c.id !== e.cat).map(c => `<button class="chip" data-pick2="${esc(c.id)}" aria-pressed="${c.id === sp.cat}">${cmark(c)}${esc(c.name)}</button>`).join("")}</div>
-    ${sp.cat && subs2.length ? `<div class="catgrid subs" style="margin-top:8px"><button class="chip" data-psub2="" aria-pressed="${!sp.sub}">Nessuna</button>${subs2.map(x => `<button class="chip" data-psub2="${esc(x.id)}" aria-pressed="${x.id === sp.sub}">${esc(x.name)}</button>`).join("")}</div>` : ""}
-    <label for="splitAmt" style="margin-top:14px">Quanto va a ${esc(sp.cat ? c2.name : "questa categoria")}</label>
-    <div class="splitrow"><input type="text" id="splitAmt" inputmode="decimal" placeholder="0,00" value="${esc(sp.raw || "")}" autocomplete="off"><button class="chip" data-act="splitHalf">Metà</button></div>
-    <p class="help" id="splitInfo" style="margin:8px 2px 0">${ok ? `${esc(cat(e.cat).name)} <b>${eur(p1)}</b> · ${esc(c2.name || "")} <b>${eur(p2)}</b> — totale ${eur(tot)}` : "Scrivi una parte più piccola del totale."}</p>
-    <button class="btn ghost wide" data-act="splitOff" style="margin-top:10px">Togli la seconda categoria</button></div>`;
+    <div class="catgrid">${cats.filter(c => c.id !== e.cat).map(c => `<button class="chip" data-pick2="${esc(c.id)}" aria-pressed="${c.id === e.cat2}">${cmark(c)}${esc(c.name)}</button>`).join("")}</div>
+    ${c2 && subs2.length ? `<label style="margin-top:12px">Sottocategoria di ${esc(c2.name)}</label><div class="catgrid subs"><button class="chip" data-psub2="" aria-pressed="${!e.sub2}">Nessuna</button>${subs2.map(x => `<button class="chip" data-psub2="${esc(x.id)}" aria-pressed="${x.id === e.sub2}">${esc(x.name)}</button>`).join("")}</div>` : ""}
+    <p class="help" style="margin:8px 2px 0">Il movimento compare in entrambe le categorie con l'importo intero, ma nel totale del mese conta una volta sola.</p>
+    <button class="btn ghost wide" data-act="cat2Off" style="margin-top:10px">Togli la seconda categoria</button></div>`;
 }
 function openTx(id, day){
-  let t = id ? D.tx.find(x => x.id === id) : null;
-  const partner = partnerOf(t);
+  const t = id ? D.tx.find(x => x.id === id) : null;
   const last = D.tx.length ? [...D.tx].sort((a, b) => b.ts - a.ts)[0] : null;
   const lastOut = last && last.type === "out";
   S.kp = !t; S.rc = null;
-  if (partner && !t.items && partner.items){ t = partner; }   // apro sempre la parte "principale" (quella con lo scontrino, se c'è)
-  const pt = partnerOf(t);
-  S.edit = t ? { ...t, sub: t.sub || null, raw: fmtInput(t.amt + (pt ? pt.amt : 0)), items: t.items ? t.items.map(x => ({ ...x })) : undefined,
-      split: pt ? { cat: pt.cat, sub: pt.sub || null, raw: fmtInput(pt.amt), id: pt.id } : null } : { id: null, type: "out", amt: 0, raw: "", cat: lastOut ? last.cat : D.cats.find(c => c.type === "out")?.id, sub: lastOut ? last.sub || null : null, date: day || (S.month === thisMonth() ? today() : S.month + "-01"), note: "" };
+  S.edit = t ? { ...t, sub: t.sub || null, raw: fmtInput(t.amt), items: t.items ? t.items.map(x => ({ ...x })) : undefined } : { id: null, type: "out", amt: 0, raw: "", cat: lastOut ? last.cat : D.cats.find(c => c.type === "out")?.id, sub: lastOut ? last.sub || null : null, date: day || (S.month === thisMonth() ? today() : S.month + "-01"), note: "" };
   drawTx();
   open("#sTx");
 }
@@ -1468,7 +1474,7 @@ function drawTx(){
     ${e.cat ? `<div class="field"><label>Sottocategoria di ${esc(mc.name)}</label><div class="catgrid subs">
       <button class="chip" data-psub="" aria-pressed="${!e.sub}">Nessuna</button>${subs.map(x => `<button class="chip" data-psub="${x.id}" aria-pressed="${x.id === e.sub}">${esc(x.name)}</button>`).join("")}
       <button class="chip" data-act="newSubTx">+ Nuova</button></div></div>` : ""}
-    ${splitBlock(e, cats)}
+    ${cat2Block(e, cats)}
     <div class="field"><label for="txNote">Nota</label><input type="text" id="txNote" placeholder="${e.type === "out" ? "es. Esselunga, cena con amici" : "es. stipendio di ottobre"}" value="${esc(e.note)}" autocomplete="off"></div>
     ${e.type === "out" ? `<div class="field"><label>Scontrino <small class="opt">facoltativo</small></label>${itemsBlock(e)}</div>
     ${e.items?.length || e.sc ? `<div class="field"><label for="txSc">Sconti sullo scontrino</label><input type="text" id="txSc" inputmode="decimal" placeholder="0,00" value="${e.sc ? fmtInput(e.sc) : ""}" autocomplete="off">
@@ -1480,11 +1486,7 @@ function drawTx(){
   $("#sTx").classList.toggle("kpon", !!S.kp);
   sizeAmt();
 }
-document.addEventListener("input", e => {
-  if (e.target.id !== "splitAmt" || !S.edit?.split) return;
-  const ed = S.edit, tot = parseAmt(ed.raw || ""), p2 = parseAmt(e.target.value || ""), p1 = tot - p2, info = $("#splitInfo"); if (!info) return;
-  info.innerHTML = tot > 0 && p2 > 0 && p1 > 0 ? `${esc(cat(ed.cat).name)} <b>${eur(p1)}</b> · ${esc(ed.split.cat ? cat(ed.split.cat).name : "")} <b>${eur(p2)}</b> — totale ${eur(tot)}` : "Scrivi una parte più piccola del totale.";
-});
+
 /* tastierino: aggiorna l'importo scritto (al massimo 7 cifre intere e 2 decimali) */
 function kpPress(k){
   let r = S.edit.raw || "";
@@ -1516,30 +1518,16 @@ function readTx(){
   readItems();
   const e = S.edit; e.amt = parseAmt(e.raw || ""); e.date = $("#txDate").value || today(); e.note = $("#txNote").value.trim();
   const sci = $("#txSc"); if (sci){ const v = parseAmt(sci.value); e.sc = v > 0 ? v : 0; }
-  const spi = $("#splitAmt"); if (spi && e.split) e.split.raw = spi.value.trim();
 }
 function saveTx(){
   readTx(); const e = S.edit;
   if (!(e.amt > 0)){ toast("Scrivi un importo"); showKp(true); $("#sTx").scrollTop = 0; return; }
   if (!e.cat){ toast("Scegli una categoria"); return; }
-  let p2 = 0;
-  if (e.split){
-    p2 = parseAmt(e.split.raw || "");
-    if (!e.split.cat){ toast("Scegli la seconda categoria"); return; }
-    if (!(p2 > 0) || !(e.amt - p2 > 0)){ toast("La parte della seconda categoria deve essere più piccola del totale"); return; }
-  }
   if (e.items){ e.items = e.items.filter(x => x.n && isFinite(x.p) && x.p !== 0); if (!e.items.length || e.type !== "out") delete e.items; else { learnItems(e.items); rememberNames(e.items); } }
   S.rc = null; delete e.rcTotal; if (!(e.sc > 0) || e.type !== "out") delete e.sc;
-  const sp = e.split, oldPartner = e.id ? partnerOf(D.tx.find(t => t.id === e.id)) : null;
-  const rec = { ...e }; delete rec.split; delete rec.raw;
-  if (sp){ rec.amt = e.amt - p2; rec.grp = rec.grp || uid(); } else delete rec.grp;
-  if (e.id){ const i = D.tx.findIndex(t => t.id === e.id); D.tx[i] = { ...D.tx[i], ...rec }; if (!sp) delete D.tx[i].grp; }
-  else { rec.id = uid(); rec.ts = Date.now(); D.tx.push(rec); }
-  if (sp){
-    const part = { type: rec.type, cat: sp.cat, sub: sp.sub || null, amt: p2, date: rec.date, note: rec.note, grp: rec.grp };
-    if (oldPartner){ const j = D.tx.findIndex(t => t.id === oldPartner.id); D.tx[j] = { ...D.tx[j], ...part }; }
-    else D.tx.push({ ...part, id: uid(), ts: Date.now() });
-  } else if (oldPartner){ D.tx.splice(D.tx.findIndex(t => t.id === oldPartner.id), 1); }
+  delete e.show2; if (!e.cat2 || e.cat2 === e.cat){ delete e.cat2; delete e.sub2; } else if (!e.sub2) delete e.sub2;
+  if (e.id){ const i = D.tx.findIndex(t => t.id === e.id); D.tx[i] = { ...D.tx[i], ...e }; if (!e.cat2){ delete D.tx[i].cat2; delete D.tx[i].sub2; } }
+  else D.tx.push({ ...e, id: uid(), ts: Date.now() });
   save(); close();
   if (!e.id && e.date.slice(0, 7) !== S.month) S.month = e.date.slice(0, 7);
   toast(e.id ? "Movimento aggiornato" : `${e.type === "out" ? "Spesa" : "Entrata"} di ${eur(e.amt)} salvata`);
@@ -1547,12 +1535,11 @@ function saveTx(){
 }
 function delTx(){ const id = S.edit.id; close(); removeTx(id); }
 function removeTx(id){
-  const t = D.tx.find(t => t.id === id); if (!t) return;
-  const gone = D.tx.filter(x => x.id === id || (t.grp && x.grp === t.grp));   // una spesa divisa si elimina con entrambe le parti
-  D.tx = D.tx.filter(x => !gone.includes(x)); save();
+  const i = D.tx.findIndex(t => t.id === id); if (i < 0) return;
+  const [gone] = D.tx.splice(i, 1); save();
   const refresh = () => { render(); if ($("#sCat").classList.contains("open") && S.cat?.id){ readCat(); drawCat(); } };
   refresh();
-  toast(`Eliminato: ${t.note || catLabel(t)}`, "Annulla", () => { D.tx.push(...gone); save(); refresh(); });
+  toast(`Eliminato: ${gone.note || catLabel(gone)}`, "Annulla", () => { D.tx.push(gone); save(); refresh(); });
 }
 /* gesto: trascina a sinistra per scoprire Elimina; trascinando oltre metà riga elimina subito */
 const OPEN_W = 96;
@@ -1596,11 +1583,11 @@ function openSum(id){ S.sum = id; S.sumSub = null; drawSum(); open("#sSum"); }
 function drawSum(){
   const c = D.cats.find(x => x.id === S.sum);
   if (!c){ $("#sSum").classList.remove("open"); return; }
-  const tx = txIn(S.month).filter(t => t.cat === c.id).sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
+  const tx = asCat(txIn(S.month), c.id).sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
   const tot = sum(tx), all = sum(txIn(S.month, c.type)), pm = addMonth(S.month, -1);
   // per il mese in corso confronto con gli stessi giorni del mese prima
   const upTo = S.month === thisMonth() ? +today().slice(8) : 31;
-  const prev = sum(txIn(pm).filter(t => t.cat === c.id && +t.date.slice(8) <= upTo));
+  const prev = sum(txIn(pm).filter(t => inCat(t, c.id) && +t.date.slice(8) <= upTo));
   const word = c.type === "out" ? "Spese" : "Entrate";
   let delta = "";
   if (prev){ const d = tot - prev; delta = Math.abs(d) < 100 ? `<span>come a ${mName(pm)}</span>` : `<span><b>${d > 0 ? "▲ +" : "▼ −"}${eur0(Math.abs(d))}</b> rispetto a${upTo < 31 ? ` ${upTo} giorni di` : ""} ${mName(pm)}</span>`; }
@@ -1615,7 +1602,7 @@ function drawSum(){
       <small>${movs(x.n)} · ${pct(x.amt, tot)}%</small><div class="bar"><i style="width:${Math.max(2, x.amt / bs[0].amt * 100)}%;background:${cvar(c.color)}"></i></div></button>
       ${on ? `<div class="subtx">${tx.filter(t => (sub(t)?.id || "-") === x.key).map(txRow).join("")}</div>` : ""}`; }).join("")}</div>` : "";
   const months = Array.from({ length: 6 }, (_, i) => addMonth(S.month, i - 5));
-  const vals = months.map(m => { const t = sum(txIn(m).filter(x => x.cat === c.id)); return { v: t, lab: mShort(m), tip: mLabel(m), top: t ? eur0(t) : "", color: m === S.month ? cvar(c.color) : `color-mix(in srgb,${cvar(c.color)} 45%,transparent)` }; });
+  const vals = months.map(m => { const t = sum(txIn(m).filter(x => inCat(x, c.id))); return { v: t, lab: mShort(m), tip: mLabel(m), top: t ? eur0(t) : "", color: m === S.month ? cvar(c.color) : `color-mix(in srgb,${cvar(c.color)} 45%,transparent)` }; });
   const big = tx.length ? tx.reduce((a, x) => x.amt > a.amt ? x : a) : null;
   $("#sSum").innerHTML = `<div class="pbar"><button class="icon-btn" data-act="close" aria-label="Chiudi">${ICON_X}</button><h3>${esc(c.name)}</h3>
       <button class="icon-btn" data-act="editCat" data-id="${c.id}" aria-label="Modifica categoria"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>
@@ -1643,8 +1630,8 @@ function drawCat(){
   let stats = "";
   if (c.id){
     const months = Array.from({ length: 6 }, (_, i) => addMonth(S.month, i - 5));
-    const vals = months.map(m => { const t = sum(txIn(m).filter(x => x.cat === c.id)); return { v: t, lab: mShort(m), tip: mLabel(m), top: t ? eur0(t) : "", color: cvar(c.color) }; });
-    const tx = txIn(S.month).filter(x => x.cat === c.id).sort((a, b) => b.date.localeCompare(a.date));
+    const vals = months.map(m => { const t = sum(txIn(m).filter(x => inCat(x, c.id))); return { v: t, lab: mShort(m), tip: mLabel(m), top: t ? eur0(t) : "", color: cvar(c.color) }; });
+    const tx = asCat(txIn(S.month), c.id).sort((a, b) => b.date.localeCompare(a.date));
     const bs = bySub(tx), tt = sum(tx);
     const subT = bs.some(x => x.sub) ? `<div class="shead"><h2>${mName(S.month)} per sottocategoria</h2></div><div class="panel">${bs.map(x => `<div class="srow"><div><span>${esc(x.name)}</span><span class="num">${eur(x.amt)}</span></div>
       <small>${movs(x.n)} · ${pct(x.amt, tt)}%</small><div class="bar"><i style="width:${Math.max(2, x.amt / bs[0].amt * 100)}%;background:${cvar(c.color)}"></i></div></div>`).join("")}</div>` : "";
@@ -1681,7 +1668,7 @@ function addSub(){
 }
 function delSub(i){
   readCat(); const x = S.cat.subs[i]; if (!x) return;
-  const n = S.cat.id ? D.tx.filter(t => t.cat === S.cat.id && t.sub === x.id).length : 0;
+  const n = S.cat.id ? D.tx.filter(t => (t.cat === S.cat.id && t.sub === x.id) || (t.cat2 === S.cat.id && t.sub2 === x.id)).length : 0;
   if (n && !confirm(`Eliminare "${x.name}"?\nI suoi ${n} movimenti resteranno in ${S.cat.name} senza sottocategoria.`)) return;
   S.cat.subs.splice(i, 1); drawCat();
 }
@@ -1696,16 +1683,16 @@ function saveCat(){
   if (c.id){ const i = D.cats.findIndex(x => x.id === c.id); D.cats[i] = { ...D.cats[i], ...clean }; }
   else { clean.id = uid(); const fb = D.cats.findIndex(x => x.fallback && x.type === c.type); D.cats.splice(fb < 0 ? D.cats.length : fb, 0, clean); }
   const keep = new Set(clean.subs.map(x => x.id));
-  D.tx.forEach(t => { if (t.cat === clean.id && t.sub && !keep.has(t.sub)) t.sub = null; });
+  D.tx.forEach(t => { if (t.cat === clean.id && t.sub && !keep.has(t.sub)) t.sub = null; if (t.cat2 === clean.id && t.sub2 && !keep.has(t.sub2)) delete t.sub2; });
   save(); $("#sCat").classList.remove("open");
   if (from && S.edit){ readTxSafe(); S.edit.type = clean.type; S.edit.cat = clean.id; S.edit.sub = null; drawTx(); sizeAmt(); }
   toast(c.id ? "Categoria aggiornata" : "Categoria creata"); render();
 }
 function readTxSafe(){ if ($("#amt")) readTx(); }
 function delCat(){
-  const c = S.cat, n = D.tx.filter(t => t.cat === c.id).length, fb = D.cats.find(x => x.fallback && x.type === c.type);
+  const c = S.cat, n = D.tx.filter(t => inCat(t, c.id)).length, fb = D.cats.find(x => x.fallback && x.type === c.type);
   if (!confirm(`Eliminare "${c.name}"?${n ? `\nI suoi ${n} movimenti passeranno in "${fb.name}".` : ""}`)) return;
-  D.tx.forEach(t => { if (t.cat === c.id){ t.cat = fb.id; t.sub = null; } });
+  D.tx.forEach(t => { if (t.cat2 === c.id){ delete t.cat2; delete t.sub2; } if (t.cat === c.id){ t.cat = fb.id; t.sub = null; if (t.cat2 === fb.id){ delete t.cat2; delete t.sub2; } } });
   D.cats = D.cats.filter(x => x.id !== c.id); save(); close(); toast("Categoria eliminata"); render();
 }
 
@@ -1936,7 +1923,7 @@ function pdfReport(){
       P.text(R - 70, P.y - 11, `${pct(c.amt, tot)}%`, 9.5, false, gray, "r");
       P.text(R, P.y - 11, eur(c.amt), 11, true, "0.08 0.08 0.1", "r");
       P.down(16); P.rect(L + 16, P.y - 4, R - L - 16, 4, "0.93 0.93 0.94"); P.rect(L + 16, P.y - 4, Math.max(2, c.amt / cats[0].amt * (R - L - 16)), 4, pdfHex(catHex(c.cat))); P.down(10);
-      const bs = bySub(out.filter(t => t.cat === c.cat.id));
+      const bs = bySub(asCat(out, c.cat.id));
       if (bs.some(x => x.sub)) for (const x of bs){ P.need(15); P.text(L + 28, P.y - 10, P.fit(x.name, 9.5, false, 260), 9.5, false, "0.3 0.3 0.35"); P.text(R - 70, P.y - 10, `${x.n} mov.`, 8.5, false, gray, "r"); P.text(R, P.y - 10, eur(x.amt), 9.5, false, "0.3 0.3 0.35", "r"); P.down(14); }
       P.down(8);
     }
@@ -1963,8 +1950,8 @@ function pdfReport(){
 const ucfirst = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 function csv(list){
   const q = s => `"${String(s).replace(/"/g, '""')}"`;
-  return "﻿Data;Tipo;Categoria;Sottocategoria;Importo;Nota\n" + [...list].sort((a, b) => a.date.localeCompare(b.date))
-    .map(t => [t.date, t.type === "out" ? "Spesa" : "Entrata", q(cat(t.cat).name), q(sub(t)?.name || ""), fmtInput(t.type === "out" ? -t.amt : t.amt), q(t.note || "")].join(";")).join("\n");
+  return "﻿Data;Tipo;Categoria;Sottocategoria;Seconda categoria;Importo;Nota\n" + [...list].sort((a, b) => a.date.localeCompare(b.date))
+    .map(t => [t.date, t.type === "out" ? "Spesa" : "Entrata", q(cat(t.cat).name), q(sub(t)?.name || ""), q(t.cat2 ? cat(t.cat2).name + (t.sub2 ? " › " + ((cat(t.cat2).subs || []).find(x => x.id === t.sub2)?.name || "") : "") : ""), fmtInput(t.type === "out" ? -t.amt : t.amt), q(t.note || "")].join(";")).join("\n");
 }
 function applyData(d){ D = migrate({ v: d.v || 1, cats: d.cats, tx: d.tx, opt: { ...(d.opt || {}), theme: D.opt.theme } }); save(); }
 function restore(file){
@@ -2740,9 +2727,9 @@ document.addEventListener("click", e => {
   if (d.sfilter !== undefined){ S.sf = d.sfilter === "" ? null : d.sfilter; return renderTx(); }
   if (d.tx){ return openTx(d.tx); }
   if (d.cat && !el.closest("#sCat")) return el.closest("#vCats") ? openCat(d.cat) : openSum(d.cat);
-  if (d.pick){ readTx(); if (S.edit.cat !== d.pick){ S.edit.cat = d.pick; S.edit.sub = null; if (S.edit.split?.cat === d.pick){ S.edit.split.cat = null; S.edit.split.sub = null; } } drawTx(); return sizeAmt(); }
-  if (d.pick2){ readTx(); S.edit.split.cat = d.pick2; S.edit.split.sub = null; drawTx(); return sizeAmt(); }
-  if (d.psub2 !== undefined){ readTx(); S.edit.split.sub = d.psub2 || null; drawTx(); return sizeAmt(); }
+  if (d.pick){ readTx(); if (S.edit.cat !== d.pick){ S.edit.cat = d.pick; S.edit.sub = null; if (S.edit.cat2 === d.pick){ S.edit.cat2 = null; S.edit.sub2 = null; } } drawTx(); return sizeAmt(); }
+  if (d.pick2){ readTx(); S.edit.cat2 = d.pick2; S.edit.sub2 = null; drawTx(); return sizeAmt(); }
+  if (d.psub2 !== undefined){ S.edit.sub2 = d.psub2 || null; document.querySelectorAll("[data-psub2]").forEach(b => b.setAttribute("aria-pressed", b === el)); return; }
   if (d.psub !== undefined){ S.edit.sub = d.psub || null; document.querySelectorAll("[data-psub]").forEach(b => b.setAttribute("aria-pressed", b === el)); return; }
   if (d.subdel !== undefined) return delSub(+d.subdel);
   if (d.aimode){ AI.mode = d.aimode; aiSave(); const box = $("#aiBox"); if (box) box.innerHTML = aiBox(); return; }
@@ -2805,9 +2792,8 @@ document.addEventListener("click", e => {
     case "close": return close();
     case "saveTx": return saveTx();
     case "delTx": return delTx();
-    case "splitOn": { readTx(); const e = S.edit, t = parseAmt(e.raw || ""); e.split = { cat: null, sub: null, raw: t > 0 ? fmtInput(Math.round(t / 2)) : "" }; S.kp = false; drawTx(); return; }
-    case "splitOff": readTx(); S.edit.split = null; drawTx(); return;
-    case "splitHalf": { readTx(); const t = parseAmt(S.edit.raw || ""); if (!(t > 0)){ toast("Prima scrivi l'importo"); return; } S.edit.split.raw = fmtInput(Math.round(t / 2)); drawTx(); return; }
+    case "cat2On": readTx(); S.edit.show2 = true; S.kp = false; drawTx(); return;
+    case "cat2Off": readTx(); S.edit.cat2 = null; S.edit.sub2 = null; S.edit.show2 = false; drawTx(); return;
     case "newCat": if (S.edit) readTxSafe(); return openCat(null, d.type);
     case "saveCat": return saveCat();
     case "addSub": return addSub();
