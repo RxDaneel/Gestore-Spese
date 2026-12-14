@@ -674,10 +674,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 /* modulo del movimento: categorie e sottocategorie compatte */
 #sTx .field{margin-bottom:14px}
 #sTx .field>label{margin-bottom:6px}
-#sTx .catgrid{gap:6px!important;flex-wrap:nowrap!important;overflow-x:auto;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding:0 16px}
-#sTx .catgrid::-webkit-scrollbar{display:none}
-#sTx .catgrid .chip{flex:none!important;white-space:nowrap}
-#sTx .splitbox .catgrid{margin-left:-12px;padding-left:12px}
+#sTx .catgrid{gap:6px!important}
 #sTx .catgrid .chip{font-size:13.5px!important;padding:6px 11px!important;min-height:0!important;line-height:1.25;gap:6px}
 #sTx .catgrid .chip .ci{width:15px;height:15px}
 #sTx .catgrid .chip .dot{width:8px;height:8px}
@@ -735,7 +732,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "spese.data";
-const BUILD = "20261214094123";
+const BUILD = "20261214192327";
 /* icone delle categorie (24×24, tratto) */
 const ICONS = {
   casa: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
@@ -1465,7 +1462,7 @@ const inCat = (t, id) => t.cat === id || t.cat2 === id;
 /* i movimenti di una categoria, ciascuno "visto" da quella categoria (con la sua sottocategoria) */
 const asCat = (list, id) => list.filter(t => inCat(t, id)).map(t => t.cat === id ? t : { ...t, cat: t.cat2, sub: t.sub2 || null });
 function cat2Block(e, cats){
-  if (!e.cat2 && !e.show2) return `<div class="field"><button class="btn ghost wide" data-act="cat2On">＋ Seconda categoria</button></div>`;
+  if (!e.cat2 && !e.show2) return `<div class="field"><button class="btn ghost wide" data-act="cat2On">＋ Aggiungi una seconda categoria</button></div>`;
   const c2 = e.cat2 ? cat(e.cat2) : null, subs2 = c2?.subs || [];
   return `<div class="field splitbox"><label>Seconda categoria</label>
     <div class="catgrid">${cats.filter(c => c.id !== e.cat).map(c => `<button class="chip" data-pick2="${esc(c.id)}" aria-pressed="${c.id === e.cat2}">${cmark(c)}${esc(c.name)}</button>`).join("")}</div>
@@ -1507,7 +1504,6 @@ function drawTx(){
       k === "del" ? `<button data-k="del" aria-label="Cancella"><svg viewBox="0 0 24 24"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="m12 9 5 6M17 9l-5 6"/></svg></button>`
       : k === "ok" ? `<button class="ok" data-k="ok">OK</button>` : `<button data-k="${k}"${k === "0" ? ' class="zero"' : ""}>${k}</button>`).join("")}</div>`;
   $("#sTx").classList.toggle("kpon", !!S.kp);
-  document.querySelectorAll("#sTx .catgrid").forEach(g => { const on = g.querySelector('.chip[aria-pressed="true"]'); if (on) g.scrollLeft = on.offsetLeft - g.clientWidth / 2 + on.offsetWidth / 2; });
   sizeAmt();
 }
 
