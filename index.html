@@ -158,9 +158,9 @@ nav .plus svg,:root[data-look] nav .plus svg{width:38px;height:38px;padding:15px
 .cbduo .cb:last-child{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;font-size:11px;box-shadow:0 0 0 3px var(--ring)}
 .cbduo .cb:last-child svg{width:13px;height:13px}
 .panel .cbduo,.subtx .cbduo{--ring:var(--surface)}
-:root[data-look="morbido"] .cbduo{width:46px;height:46px}
-:root[data-look="morbido"] .cbduo .cb:first-child{border-radius:12px;width:38px;height:38px}
-:root[data-look="morbido"] .cbduo .cb:last-child{border-radius:9px;width:28px;height:28px}
+:root[data-look="morbido"] .cbduo{width:46px!important;height:46px!important}
+:root[data-look="morbido"] .cbduo .cb:first-child{border-radius:12px;width:38px!important;height:38px!important}
+:root[data-look="morbido"] .cbduo .cb:last-child{border-radius:9px;width:28px!important;height:28px!important}
 .cb.sm{width:28px;height:28px;font-size:12px}.cb.sm svg{width:16px;height:16px}
 .chip .ci{width:16px;height:16px;flex:none;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .chip[aria-pressed="true"] .ci{stroke:currentColor!important}
@@ -724,7 +724,7 @@ html:root[data-theme]{--c1:#3498db;--c2:#e67e22;--c3:#1abc9c;--c4:#f1c40f;--c5:#
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "spese.data";
-const BUILD = "20261214093418";
+const BUILD = "20261214093450";
 /* icone delle categorie (24×24, tratto) */
 const ICONS = {
   casa: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
